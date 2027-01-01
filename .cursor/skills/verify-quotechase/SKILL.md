@@ -60,6 +60,8 @@ Polar probe creates one unpaid checkout through the same call the checkout route
 
 Deliverability checks SPF on the sender domain and the Resend DKIM record at `resend._domainkey.<domain>` from `FROM_EMAIL`. The send leg runs only when `RESEND_API_KEY` and `TEST_EMAIL_TO` are also set, and sends one test email to that address. Without them the script reports the DNS leg and exits 2. `proof.sh` runs both probes, asserts the Polar token never appears in probe output, and fails the proof only on a real failure (exit 1), not on a skip.
 
+Builder sender decision, 2027-01-01: no custom domain. Resend rejects free public domains (`quotechase.is-a.dev` was refused in the dashboard, and `*.vercel.app` DNS is not yours to publish). The builder account proves sends through the `onboarding@resend.dev` test sender to the account email, measured 200 accepted and delivered on 2027-01-01. Each owner brings their own verified domain, which is the product model, so a builder domain proves nothing extra.
+
 ## Drive
 
 HTTP form posts only. No browser needed. Every form field name below is real, from `apps/quotechase/src/routes`. Every POST needs an `Origin: http://localhost:8787` header. SvelteKit rejects cross-site form posts with 403 when Origin is missing. Live proof run, 2026-12-16: a post without it returned 403, with it returned 200. The confirm post also needs a form body. An empty body returns 415.
