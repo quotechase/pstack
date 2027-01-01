@@ -84,6 +84,32 @@ for SECRET_NAME in WORKOS_API_KEY WORKOS_COOKIE_PASSWORD POLAR_ACCESS_TOKEN POLA
 done
 echo "preflight exit $PF_CODE (nonzero means go-live vars are missing or mismatched; the checker logic is proven by unit tests)" >> "$OUT"
 
+echo "=== polar credential probe ===" >> "$OUT"
+bun run verify:polar > "$OUT_DIR/polar-probe.txt" 2>&1
+PP_CODE=$?
+cat "$OUT_DIR/polar-probe.txt" >> "$OUT" || true
+grep -q "^polar probe:" "$OUT_DIR/polar-probe.txt" || fail "POLAR PROBE produced no report"
+POLAR_TOKEN_VALUE=$(read_env POLAR_ACCESS_TOKEN)
+if [ -n "$POLAR_TOKEN_VALUE" ] && grep -qF "$POLAR_TOKEN_VALUE" "$OUT_DIR/polar-probe.txt"; then
+  fail "POLAR PROBE leaked POLAR_ACCESS_TOKEN into its output"
+fi
+case "$PP_CODE" in
+  0) echo "polar probe passed against the configured polar mode" >> "$OUT" ;;
+  2) echo "polar probe skipped; required polar names are missing from env" >> "$OUT" ;;
+  *) fail "POLAR PROBE failed against the real polar api (see transcript)" ;;
+esac
+
+echo "=== email deliverability check ===" >> "$OUT"
+bun run verify:deliverability > "$OUT_DIR/deliverability.txt" 2>&1
+DL_CODE=$?
+cat "$OUT_DIR/deliverability.txt" >> "$OUT" || true
+grep -q "^deliverability:" "$OUT_DIR/deliverability.txt" || fail "DELIVERABILITY produced no report"
+case "$DL_CODE" in
+  0) echo "deliverability passed (dns plus a real send)" >> "$OUT" ;;
+  2) echo "deliverability skipped or partial; set FROM_EMAIL, TEST_EMAIL_TO and RESEND_API_KEY to run the send leg" >> "$OUT" ;;
+  *) fail "DELIVERABILITY failed (see transcript)" ;;
+esac
+
 echo "=== convex deploy ===" >> "$OUT"
 bunx convex dev --once >> "$OUT" 2>&1 || fail "CONVEX DEPLOY"
 
@@ -209,6 +235,14 @@ echo "GET / with session -> $CODE" >> "$OUT"
 [ "$CODE" = "200" ] || fail "session cookie did not sign in, GET / returned $CODE"
 grep -q "Total dollars in open quotes" "$OUT_DIR/dashboard.html" \
   || fail "QC_WOS_SESSION is stale (GET / showed the signed-out landing page; sign in again in the browser and refresh the cookie)"
+
+echo "--- in-app preflight endpoint (owner session) ---" >> "$OUT"
+curl -s -b "$JAR" -o "$OUT_DIR/preflight-endpoint.json" -w 'GET /api/admin/preflight -> %{http_code}\n' "$BASE/api/admin/preflight" >> "$OUT"
+grep -q '"polarMode"' "$OUT_DIR/preflight-endpoint.json" || fail "admin preflight endpoint did not return a names-only report"
+grep -o '"polarMode":"[a-z]*"' "$OUT_DIR/preflight-endpoint.json" | head -1 >> "$OUT"
+CODE_NOAUTH=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/preflight")
+echo "GET /api/admin/preflight without session -> $CODE_NOAUTH (401 expected)" >> "$OUT"
+[ "$CODE_NOAUTH" = "401" ] || fail "admin preflight endpoint without session expected 401, got $CODE_NOAUTH"
 
 echo "=== 6. save settings (fake Resend key, dry run) ===" >> "$OUT"
 CODE=$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/settings" -H "Origin: $BASE" \

@@ -45,6 +45,21 @@ cd apps/quotechase && bun run verify:preflight
 
 The Vercel side comes from `process.env` overlaying `.env.local`. The Convex side comes from `bunx convex env list --include-values`, parsed in memory only. Extra args after `--` pass through to that command, for example `bun run verify:preflight -- --prod`. Exit 0 means no errors. Warnings cover missing Sentry DSNs, `QUOTECHASE_DRY_RUN`, unknown or custom Polar modes. Errors cover missing required vars on either side, `POLAR_WEBHOOK_SECRET`, `WORKOS_CLIENT_ID`, or `QUOTECHASE_BASE_URL` mismatches, a `WORKOS_REDIRECT_URI` that is not a `/callback` URL on the base origin, and Polar mode conflicts. `proof.sh` runs it and asserts no known secret value appears in its output. A nonzero preflight exit does not fail the proof, because local dev env is not go-live env.
 
+The same check runs inside the deployed app at `GET /api/admin/preflight`. It needs a signed-in owner session, returns 401 signed out and 403 without an owner row, and answers with the same names-only report. The endpoint merges `$env/dynamic/public` because `PUBLIC_CONVEX_URL` and `PUBLIC_SENTRY_DSN` are not in `$env/dynamic/private`. Its Convex side comes from `convex/preflight.ts`: presence, the public base URL, the dry-run flag, and match booleans for the two shared secrets. Values never leave the deployment.
+
+## Probes
+
+Two scripts prove credentials against the real services. Both exit 2 when required names are missing, 1 when a real check fails, and 0 when every leg that ran passed. Neither prints a secret or a response body.
+
+```bash
+cd apps/quotechase && bun run verify:polar          # polar mode, token, org, product
+cd apps/quotechase && bun run verify:deliverability # sender-domain DNS, plus a real send when configured
+```
+
+Polar probe creates one unpaid checkout through the same call the checkout route makes and discards the URL. Read endpoints are not used because sandbox tokens minted for checkout creation lack `products:read` and answer 403 `insufficient_scope`. A 201 means mode, token, organization, and product all agree. A 401 means the token does not belong to that mode.
+
+Deliverability checks SPF on the sender domain and the Resend DKIM record at `resend._domainkey.<domain>` from `FROM_EMAIL`. The send leg runs only when `RESEND_API_KEY` and `TEST_EMAIL_TO` are also set, and sends one test email to that address. Without them the script reports the DNS leg and exits 2. `proof.sh` runs both probes, asserts the Polar token never appears in probe output, and fails the proof only on a real failure (exit 1), not on a skip.
+
 ## Drive
 
 HTTP form posts only. No browser needed. Every form field name below is real, from `apps/quotechase/src/routes`. Every POST needs an `Origin: http://localhost:8787` header. SvelteKit rejects cross-site form posts with 403 when Origin is missing. Live proof run, 2026-12-16: a post without it returned 403, with it returned 200. The confirm post also needs a form body. An empty body returns 415.
