@@ -21,6 +21,8 @@ The script does all of this itself. Launch means: build the app (`bun run build`
 
 The Convex deployment needs `QUOTECHASE_DRY_RUN=1`, `QUOTECHASE_BASE_URL`, `QUOTECHASE_TOKEN_SECRET`, `POLAR_WEBHOOK_SECRET` and `WORKOS_CLIENT_ID` set (`bunx convex env set`). The script asserts the variables the app needs to boot; set the rest once per deployment. In production `QUOTECHASE_BASE_URL` must match the Vercel side. The preflight section below flags a mismatch instead of guessing which side is right.
 
+Deployments split, set 2027-01-01: the Vercel production site runs against the Convex production deployment (`healthy-spoonbill-818`, `PUBLIC_CONVEX_URL=https://healthy-spoonbill-818.convex.cloud` in Vercel production). Local dev and this harness run against the dev deployment from `.env.local` (`agreeable-toad-988`). Data was exported from dev and imported to prod on the switch date, so both deployments currently hold copies and then diverge. Code deploys to prod with `bunx convex deploy` (interactive confirmation, needs a tty). Env vars copy across with `bunx convex env list --include-values` on one side and `bunx convex env set --prod` on the other, parsed in memory so values never print. Run the preflight against prod with `bun run verify:preflight -- --prod` plus production `QUOTECHASE_BASE_URL` and `WORKOS_REDIRECT_URI` in the process env.
+
 Ready means usable. `GET /login` 200 proves the dev server is answering. Section 5 asserts the signed-in dashboard when `QC_WOS_SESSION` is supplied. Without that cookie, the script stops after the auth sections with exit code 2.
 
 The app has no seed owner. With no session, `/` shows the public landing page and protected pages redirect to `/login`. That is the correct first state.
