@@ -15,6 +15,7 @@ const modules: Record<string, () => Promise<unknown>> = {
   "./quotes.ts": () => import("../../convex/quotes"),
   "./sends.ts": () => import("../../convex/sends"),
   "./subscriptions.ts": () => import("../../convex/subscriptions"),
+  "./preflight.ts": () => import("../../convex/preflight"),
   "./cron.ts": () => import("../../convex/cron"),
   "./email.ts": () => import("../../convex/email"),
   "./domain.ts": () => import("../../convex/domain"),
@@ -220,5 +221,39 @@ describe("sends and cron", () => {
     expect(second.sent).toEqual([]);
     const rows = await t.run(async (ctx) => await ctx.db.query("sends").collect());
     expect(rows.filter((r) => r.quoteId === id).map((r) => r.step)).toEqual([2]);
+  });
+});
+
+describe("preflight env query", () => {
+  test("rejects signed-out callers and identities without an owner row", async () => {
+    const t = make();
+    const args = { webhookSecret: "test-secret", workosClientId: "client_test_123" };
+    await expect(t.query(api.preflight.envForPreflight, args)).rejects.toThrow();
+    await expect(t.withIdentity(identity).query(api.preflight.envForPreflight, args)).rejects.toThrow();
+  });
+
+  test("reports presence, base url, dry run, and match booleans without values", async () => {
+    const t = make();
+    process.env.WORKOS_CLIENT_ID = "client_test_123";
+    await t.withIdentity(identity).mutation(api.owners.ensureOwner, {});
+    const matched = await t.withIdentity(identity).query(api.preflight.envForPreflight, {
+      webhookSecret: "test-secret",
+      workosClientId: "client_test_123",
+    });
+    expect(matched.presentNames).toContain("QUOTECHASE_TOKEN_SECRET");
+    expect(matched.presentNames).toContain("POLAR_WEBHOOK_SECRET");
+    expect(matched.baseUrl).toBe("https://quotechase.test");
+    expect(matched.dryRun).toBe("1");
+    expect(matched.webhookMatches).toBe(true);
+    expect(matched.workosMatches).toBe(true);
+
+    const mismatched = await t.withIdentity(identity).query(api.preflight.envForPreflight, {
+      webhookSecret: "wrong-guess",
+      workosClientId: "client_other",
+    });
+    expect(mismatched.webhookMatches).toBe(false);
+    expect(mismatched.workosMatches).toBe(false);
+    expect(JSON.stringify(mismatched)).not.toContain("test-secret");
+    expect(JSON.stringify(mismatched)).not.toContain("client_test_123");
   });
 });

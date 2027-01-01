@@ -15,6 +15,7 @@ import type * as crypto from "../crypto.js";
 import type * as domain from "../domain.js";
 import type * as email from "../email.js";
 import type * as owners from "../owners.js";
+import type * as preflight from "../preflight.js";
 import type * as quotes from "../quotes.js";
 import type * as sends from "../sends.js";
 import type * as subscriptions from "../subscriptions.js";
@@ -33,6 +34,7 @@ declare const fullApi: ApiFromModules<{
   domain: typeof domain;
   email: typeof email;
   owners: typeof owners;
+  preflight: typeof preflight;
   quotes: typeof quotes;
   sends: typeof sends;
   subscriptions: typeof subscriptions;
